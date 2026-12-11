@@ -5,6 +5,10 @@ services:
       - "8000:8000"
     environment:
       LLM_PROVIDER: ${LLM_PROVIDER:-mock}
+      KIMI_API_KEY: ${KIMI_API_KEY:-}
+      KIMI_BASE_URL: ${KIMI_BASE_URL:-https://api.moonshot.cn/v1}
+      KIMI_MODEL: ${KIMI_MODEL:-kimi-k3}
+      KIMI_TIMEOUT_SECONDS: ${KIMI_TIMEOUT_SECONDS:-30}
       HUNYUAN_API_KEY: ${HUNYUAN_API_KEY:-}
       HUNYUAN_BASE_URL: ${HUNYUAN_BASE_URL:-https://tokenhub.tencentcloudmaas.com/v1}
       HUNYUAN_MODEL: ${HUNYUAN_MODEL:-hy3}

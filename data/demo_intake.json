@@ -1,0 +1,45 @@
+{
+  "departments": [
+    {"id": "dept-dev", "name": "研发部"},
+    {"id": "dept-ops", "name": "运维部"}
+  ],
+  "network_mappings": [
+    {"network": "192.0.2.0/24", "department_id": "dept-dev"},
+    {"network": "198.51.100.0/24", "department_id": "dept-ops"}
+  ],
+  "users": [
+    {
+      "id": "user-dev",
+      "name": "研发演示用户",
+      "account_id": "demo-account",
+      "demo_ip": "192.0.2.10",
+      "department_ids": ["dept-dev"],
+      "archive_ids": ["asset-chat-api"]
+    },
+    {
+      "id": "user-ops",
+      "name": "运维演示用户",
+      "account_id": "healthy-account",
+      "demo_ip": "198.51.100.20",
+      "department_ids": ["dept-ops"],
+      "archive_ids": ["asset-prod-gateway"]
+    },
+    {
+      "id": "user-unknown",
+      "name": "部门待确认的演示用户",
+      "account_id": "demo-account",
+      "demo_ip": "203.0.113.30",
+      "department_ids": ["dept-dev", "dept-ops"],
+      "archive_ids": ["asset-chat-api", "asset-prod-gateway"]
+    }
+  ],
+  "archives": [
+    {"id": "asset-chat-api", "name": "对话 API", "department_id": "dept-dev"},
+    {"id": "asset-prod-gateway", "name": "生产网关", "department_id": "dept-ops"}
+  ],
+  "issue_types": [
+    {"id": "issue-auth", "name": "接口鉴权失败", "error_codes": ["401", "403"]},
+    {"id": "issue-429", "name": "接口限流", "error_codes": ["429"]},
+    {"id": "issue-503", "name": "服务暂时不可用", "error_codes": ["503"]}
+  ]
+}

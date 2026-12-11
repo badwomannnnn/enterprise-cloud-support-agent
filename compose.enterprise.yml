@@ -1,0 +1,42 @@
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: cloudpilot
+      POSTGRES_USER: cloudpilot
+      POSTGRES_PASSWORD: ${PORTAL_DB_PASSWORD:?set PORTAL_DB_PASSWORD}
+    volumes:
+      - enterprise_db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "cloudpilot", "-d", "cloudpilot"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+  portal:
+    build: .
+    command: ["sh", "-c", "alembic -c portal-alembic.ini upgrade head && exec uvicorn app.portal:app --host 0.0.0.0 --port 8000 --no-proxy-headers"]
+    environment:
+      PORTAL_HTTPS: "1"
+      PORTAL_DB_HOST: db
+      PORTAL_DB_PASSWORD: ${PORTAL_DB_PASSWORD:?set PORTAL_DB_PASSWORD}
+      PORTAL_KIMI_DAILY_CALLS: ${PORTAL_KIMI_DAILY_CALLS:-0}
+      KIMI_API_KEY: ${KIMI_API_KEY:-}
+      KIMI_BASE_URL: ${KIMI_BASE_URL:-https://api.moonshot.cn/v1}
+      KIMI_MODEL: ${KIMI_MODEL:-kimi-k3}
+    depends_on:
+      db:
+        condition: service_healthy
+  proxy:
+    image: caddy:2
+    environment:
+      PORTAL_HOSTNAME: ${PORTAL_HOSTNAME:?set PORTAL_HOSTNAME}
+    ports:
+      - "${PORTAL_BIND_IP:?set a corporate network IP}:443:443"
+    volumes:
+      - ./Caddyfile.enterprise:/etc/caddy/Caddyfile:ro
+      - enterprise_tls:/data
+    depends_on:
+      - portal
+volumes:
+  enterprise_db:
+  enterprise_tls:

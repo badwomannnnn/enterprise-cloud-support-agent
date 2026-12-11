@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.database import get_db, init_db
+from app.intake_api import router as intake_router
 from app.repository import (
     InvalidTransitionError,
     TicketNotFoundError,
@@ -52,6 +53,7 @@ app.add_middleware(
     allow_methods=["GET", "POST", "PATCH"],
     allow_headers=["*"],
 )
+app.include_router(intake_router)
 
 
 @app.get("/health", response_model=HealthResponse, tags=["system"])

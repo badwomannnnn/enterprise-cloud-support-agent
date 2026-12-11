@@ -60,7 +60,7 @@ def _to_out(ticket: Ticket) -> TicketOut:
     )
 
 
-def create_ticket(db: Session, payload: TicketCreate, actor: str = "system") -> TicketOut:
+def stage_ticket(db: Session, payload: TicketCreate, actor: str) -> Ticket:
     ticket = Ticket(
         ticket_id=f"TKT-{uuid4().hex[:10].upper()}",
         title=payload.title,
@@ -87,6 +87,11 @@ def create_ticket(db: Session, payload: TicketCreate, actor: str = "system") -> 
             note="工单已创建",
         )
     )
+    return ticket
+
+
+def create_ticket(db: Session, payload: TicketCreate, actor: str = "system") -> TicketOut:
+    ticket = stage_ticket(db, payload, actor)
     db.commit()
     db.refresh(ticket)
     return _to_out(ticket)

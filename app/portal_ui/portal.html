@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CloudPilot 企业服务台</title>
+<link rel="stylesheet" href="/static/portal.css">
+<script src="/static/portal.js" defer></script>
+</head>
+<body>
+{% macro token() %}<input type="hidden" name="csrf" value="{{ csrf }}">{% endmacro %}
+{% macro button(action, label, cls='secondary') %}<button class="{{ cls }}" name="action" value="{{ action }}">{{ label }}</button>{% endmacro %}
+{% macro stamp() %}{{ token() }}<input type="hidden" name="version" value="{{ ownership.version }}">{% endmacro %}
+{% set roles = {'employee':'用户','support':'一级工作人员','support2':'二级工作人员','admin':'管理员'} %}
+{% macro nav_link(url, title, icon, current=false) %}
+<a href="{{ url }}" {% if current %}aria-current="page"{% endif %}><i class="nav-icon icon-{{ icon }}" aria-hidden="true"></i>{{ title }}</a>
+{% endmacro %}
+{% macro status_chip(code, title) %}<span class="status-chip status-{{ code|lower }}">{{ title }}</span>{% endmacro %}
+{% if account and not account.must_change %}
+<aside class="sidebar">
+<a class="brand" href="/"><i class="brand-mark" aria-hidden="true"></i><span><strong>CloudPilot</strong><small>产品服务台</small></span></a>
+<nav aria-label="主导航">
+{% if account.role == 'employee' %}
+{{ nav_link('/knowledge', '产品提问', 'chat', view == 'ask') }}
+{{ nav_link('/questions', '我的问题', 'list', view in ['questions','question']) }}
+{{ nav_link('/tickets', '我的工单', 'ticket', view in ['tickets','ticket']) }}
+{% elif account.role == 'support' %}
+{{ nav_link('/questions', '待核实问题', 'chat', view in ['questions','question']) }}
+{{ nav_link('/report', '上报登记', 'form', view == 'report') }}
+{{ nav_link('/tickets', '我的上报', 'ticket', view in ['tickets','ticket']) }}
+{% elif account.role == 'support2' %}
+{{ nav_link('/tickets?queue=queue', '待接单', 'stack', view == 'tickets' and queue == 'queue') }}
+{{ nav_link('/tickets?queue=mine', '我的处理', 'form', view == 'tickets' and queue == 'mine') }}
+{{ nav_link('/tickets', '部门工单', 'ticket', view == 'ticket' or (view == 'tickets' and not queue)) }}
+{{ nav_link('/availability', '可用时间', 'calendar', view == 'availability') }}
+{% else %}
+{{ nav_link('/admin/operations', '运营与审计', 'grid', view == 'operations') }}
+{{ nav_link('/tickets', '全部工单', 'ticket', view == 'ticket' or (view == 'tickets' and queue != 'handoff')) }}
+{{ nav_link('/tickets?queue=handoff', '派单与交接', 'stack', view == 'tickets' and queue == 'handoff') }}
+{{ nav_link('/availability', '时段审批', 'calendar', view == 'availability') }}
+{{ nav_link('/admin/accounts', '账号与部门', 'account', view == 'accounts') }}
+{{ nav_link('/knowledge', '知识发布', 'book', view == 'knowledge') }}
+{% endif %}
+</nav>
+<div class="identity"><span class="avatar" aria-hidden="true">{{ account.username[0]|upper }}</span><div class="identity-name"><strong>{{ account.username }}</strong><small>{{ roles[account.role] }}</small></div>
+<details class="account-menu"><summary aria-label="账户操作">···</summary><div class="account-popover"><a href="/password">修改密码</a><form action="/logout" method="post">{{ token() }}<button class="quiet">退出登录</button></form></div></details></div>
+</aside>
+{% endif %}
+<main class="{{ 'wide' if account and not account.must_change else 'center' }}">
+{% if view == 'login' %}
+<section class="card login"><div class="brand"><i class="brand-mark" aria-hidden="true"></i><span><strong>CloudPilot</strong></span></div><h1>登录产品服务台</h1>
+<form method="post"><input type="hidden" name="csrf" value="{{ login_csrf }}">
+<label>账号<input name="username" required maxlength="64" autocomplete="username"></label>
+<label>密码<input name="password" type="password" required maxlength="128" autocomplete="current-password"></label>
+<button>登录</button>
+</form></section>
+{% elif view == 'password' %}
+<section class="card login"><h1>{{ '设置正式密码' if account.must_change else '修改密码' }}</h1>
+<form method="post">{{ token() }}
+<label>当前密码<input name="current" type="password" required maxlength="128" autocomplete="current-password"></label>
+<label>新密码（至少 15 字符）<input name="new" type="password" required minlength="15" maxlength="128" autocomplete="new-password"></label>
+<label>确认新密码<input name="confirm" type="password" required minlength="15" maxlength="128" autocomplete="new-password"></label>
+<button>保存密码</button></form>
+{% if account.must_change %}<form action="/logout" method="post">{{ token() }}<button class="quiet">退出</button></form>{% endif %}</section>
+{% elif view == 'error' %}
+<section class="card"><h1>操作未完成</h1><p role="alert">{{ error }}</p><a href="/">返回工作区</a></section>
+{% elif view == 'temporary' %}
+<section class="card"><h1>已生成临时密码</h1><p>账号 <strong>{{ username }}</strong></p><p><code>{{ temporary }}</code></p><p>请通过企业约定的私密渠道交付。账号首次登录时须修改密码。</p><a href="/admin/accounts">返回账号管理</a></section>
+{% elif view == 'ask' %}
+<header class="ask-header"><h1>产品提问</h1><a class="secondary-link" href="/questions"><i class="nav-icon icon-list" aria-hidden="true"></i>我的问题</a></header>
+<section class="ask-banner" aria-labelledby="ask-banner-title">
+<div><h2 id="ask-banner-title">今天遇到了什么问题？</h2><p>选择产品并描述问题，获取有手册依据的操作指引。</p></div>
+<div class="banner-art" aria-hidden="true"><span class="orbit orbit-a"></span><span class="orbit orbit-b"></span><span class="orbit orbit-c"></span><span class="art-card art-card-back"></span><span class="art-card art-card-front"><i></i><i></i><i></i></span><span class="art-point"></span></div>
+</section>
+<div class="ask-layout">
+<section class="card ask-composer"><form method="post" id="ask-form">{{ token() }}<input type="hidden" name="request_key" value="{{ request_key }}">
+<fieldset class="product-picker"><legend>选择产品</legend><div class="product-options">
+{% set product_notes = {'xueban':'校园办事、咨询预约与成长计划','graph':'岗位探索、能力差距与专业课程'} %}
+{% for code in ['xueban','graph'] %}{% if code in products %}
+<label class="product-option"><input type="radio" name="product_id" value="{{ code }}" required>
+<span class="product-tile"><span class="product-icon product-{{ code }}" aria-hidden="true"><i></i></span><span class="product-copy"><strong>{{ products[code] }}</strong><small>{{ product_notes[code] }}</small></span><span class="product-check" aria-hidden="true"></span></span></label>
+{% endif %}{% endfor %}
+</div></fieldset>
+<div class="question-compose"><label for="product-question">描述你的问题</label>
+<textarea id="product-question" name="question" required maxlength="1000" rows="4" placeholder="例如：请假申请提交后，在哪里查看处理进度？"></textarea>
+<div class="compose-footer"><output id="question-length" for="product-question" aria-label="字数">0 / 1000</output><button class="primary send-button" name="action" value="product_ask">发送问题 <span aria-hidden="true">↗</span></button></div>
+<p id="ask-progress" class="progress-message" role="status" hidden>正在查找产品手册并生成回答…</p></div>
+</form></section>
+<section class="card example-card"><h2>常见问题</h2>
+{% for code, label, examples in [('xueban','校园事务助手',['我提交的请假申请到哪儿看处理进度？','老师建议改期，我在哪里接受新时间？']),('graph','职业成长导航',['我收藏了一个岗位，怎么把它设成目标？','怎样查看目标岗位还缺哪些能力？'])] %}
+{% if code in products %}<div class="example-group"><h3>{{ label }}</h3>
+{% for question in examples %}<button class="example-question" type="button" data-product="{{ code }}" data-question="{{ question }}"><span>{{ question }}</span><i aria-hidden="true">↗</i></button>{% endfor %}</div>{% endif %}{% endfor %}
+</section>
+</div>
+{% elif view == 'questions' %}
+<header><h1>{{ '我的问题' if account.role == 'employee' else '待核实问题' }}</h1>{% if account.role == 'employee' %}<a class="button" href="/knowledge">新提问</a>{% endif %}</header>
+<section class="card table-wrap"><table><thead><tr><th>问题</th><th>产品</th><th>状态</th><th>时间</th></tr></thead><tbody>
+{% for item in rows %}<tr><td><a href="/questions/{{ item.id }}">{{ item.messages[0].text|truncate(64) }}</a></td><td>{{ products[item.product_id] }}</td><td>{{ status_chip(item.status, {'ANSWERED':'已回答','REVIEW':'待一级核实','RESOLVED':'已解决','ESCALATED':'已上报二级'}[item.status]) }}</td><td>{{ item.created_at|local }}</td></tr>
+{% else %}<tr><td colspan="4" class="empty-row">暂无问题。{% if account.role == 'employee' %} <a href="/knowledge">去提问</a>{% endif %}</td></tr>{% endfor %}</tbody></table></section>
+{% elif view == 'question' %}
+<header><div><a href="/questions" class="back">返回问题列表</a><h1>{{ product.name }} · 问题 {{ item.id }}</h1></div>{% if item.ticket_id %}<a href="/tickets/{{ item.ticket_id }}">{{ item.ticket_id }}</a>{% endif %}</header>
+<section class="card conversation">
+{% for message in item.messages %}
+<article class="message {{ 'message-user' if message.kind in ['用户提问','用户补充'] else 'message-answer' }}"><div class="message-meta"><strong>{{ message.kind }}</strong><span>{{ message.author }}</span></div><p>{{ message.text }}</p>
+{% if message.citations %}<details><summary>查看虚拟手册引用</summary><ul>{% for citation in message.citations %}<li>{{ citation.source }} · {{ citation.version }} · {{ citation.audience }}<p>{{ citation.excerpt }}</p></li>{% endfor %}</ul></details>{% endif %}
+{% if message.get('usage', {}).get('total_tokens') is not none %}<small>本次用量 {{ message.usage.total_tokens }} Token</small>{% endif %}</article>
+{% endfor %}
+{% if linked_ticket %}
+<h2>工单进度 · {{ linked_ticket.status|status }}</h2>
+{% for event in ticket_events %}<article class="message"><div class="message-meta"><strong>{{ event_names.get(event.event_type, event.event_type) }}</strong><span>{{ event.created_at|local }}</span></div><p>{{ event.note }}</p></article>{% endfor %}
+{% if linked_ticket.status != 'CLOSED' %}<form method="post" action="/tickets/{{ linked_ticket.ticket_id }}">{{ token() }}<input type="hidden" name="version" value="{{ ticket_version }}"><input type="hidden" name="return_question" value="1">
+<label>{{ '结果反馈' if linked_ticket.status == 'RESOLVED' else '补充信息' }}<textarea name="note" maxlength="8000" rows="3"></textarea></label>
+{% if linked_ticket.status == 'RESOLVED' %}{{ button('CLOSE','确认解决并关闭','primary') }}{{ button('REOPEN','仍有问题') }}
+{% else %}{{ button('EMPLOYEE_REPLY','提交补充','primary') }}{% endif %}</form>{% endif %}
+{% elif item.status in ['ANSWERED','REVIEW'] %}
+<form method="post">{{ token() }}<label>{{ '公开回复' if account.role == 'support' else '补充描述' }}<textarea name="message" maxlength="8000" rows="3"></textarea></label>
+<div class="actions">
+{% if account.role == 'support' %}{{ button('reply','回复用户','primary') }}<a class="button" href="/report?question={{ item.id }}">登记并上报二级</a>
+{% elif item.status == 'ANSWERED' %}{{ button('ask_more','继续提问','primary') }}{{ button('resolved','已解决') }}{{ button('review','未解决，交给工作人员') }}
+{% else %}{{ button('supplement','提交补充','primary') }}{{ button('resolved','已解决') }}{% endif %}
+</div></form>
+{% elif item.status == 'RESOLVED' %}<p>已确认解决。</p>{% endif %}
+</section>
+{% elif view == 'report' %}
+<header><h1>上报登记</h1></header>
+<section class="card"><form method="post">{{ token() }}<input type="hidden" name="request_key" value="{{ request_key }}">
+<div class="form-grid">
+{% if item %}<input type="hidden" name="question_id" value="{{ item.id }}"><p>用户 {{ item.owner }} · {{ products[item.product_id] }} · 问题 {{ item.id }}</p>
+{% else %}
+<label>提问人<select name="owner" required><option value="">请选择用户</option>{% for person in users %}<option value="{{ person.username }}">{{ person.username }}</option>{% endfor %}</select></label>
+<label>问题来源<select name="product_id" required><option value="">请选择产品</option>{% for code, name in products.items() %}<option value="{{ code }}">{{ name }}</option>{% endfor %}</select></label>
+{% endif %}
+<label>业务资产<select name="archive_id" required>{% for asset in assets %}<option value="{{ asset.id }}">{{ asset.name }}</option>{% endfor %}</select></label>
+<label>问题类别<select name="issue_type_id" required><option value="">请选择类别</option>{% for type in types %}<option value="{{ type.id }}">{{ type.name }}</option>{% endfor %}</select></label>
+<label>影响程度<select name="severity"><option value="LOW">低 · 个别问题</option><option value="MEDIUM" selected>中 · 部分功能受影响</option><option value="HIGH">高 · 核心业务受阻</option></select></label>
+<label>发生时间（北京时间）<input name="occurred_at" type="datetime-local" required></label>
+<label>错误码<input name="error_code" maxlength="30" placeholder="如 503"></label>
+<label>影响范围<input name="impact_scope" required maxlength="500" placeholder="受影响的业务、人员或请求"></label>
+</div>
+<label>问题描述与复现步骤<textarea name="description" required maxlength="8000" rows="6">{{ item.messages[0].text if item else '' }}</textarea></label>
+<button>上报二级</button></form></section>
+{% elif view == 'tickets' %}
+<header><h1>{{ {'queue':'待接单','mine':'我的处理','handoff':'待交接','p1':'待分派 P1','late':'逾期工单'}.get(queue, {'employee':'我的工单','support':'我的上报','support2':'部门工单','admin':'全部工单'}[account.role]) }}</h1>
+{% if account.role == 'support' %}<a class="button" href="/report">上报登记</a>{% endif %}</header>
+<section class="card"><form method="get" class="actions filter-bar"><input type="hidden" name="queue" value="{{ queue }}">
+<label>产品<select name="product"><option value="">全部产品</option>{% for code,name in products.items() %}<option value="{{ code }}" {% if selected_product == code %}selected{% endif %}>{{ name }}</option>{% endfor %}<option value="legacy" {% if selected_product == 'legacy' %}selected{% endif %}>历史工单</option></select></label>
+<label>优先级<select name="priority"><option value="">全部</option>{% for p in ['P1','P2','P3'] %}<option {% if priority == p %}selected{% endif %}>{{ p }}</option>{% endfor %}</select></label>
+<label>状态<select name="status"><option value="">全部</option>{% for code,label in states.items() %}<option value="{{ code }}" {% if selected_status == code %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label><button>筛选</button></form></section>
+<section class="card table-wrap"><table><thead><tr><th>工单</th><th>产品</th><th>优先级</th><th>状态</th><th>负责人</th><th>提交时间</th></tr></thead><tbody>
+{% for t, o, sla in rows %}<tr><td><a href="/tickets/{{ t.ticket_id }}">{{ t.title }}</a><small>{{ t.ticket_id }}</small></td><td>{{ products.get(o.product_id, '历史工单') }}</td><td><span class="badge {{ t.priority }}">{{ t.priority }}</span></td><td>{{ status_chip(t.status, t.status|status) }}{% if sla.late and account.role != 'employee' and t.status != 'CLOSED' %}<small class="alert">超时</small>{% endif %}</td><td>{{ o.assignee or '待分派' }}</td><td>{{ t.created_at|local }}</td></tr>
+{% else %}<tr><td colspan="6" class="empty-row">当前没有工单。</td></tr>{% endfor %}
+</tbody></table></section>
+{% elif view == 'ticket' %}
+<header><div><a href="/tickets" class="back">返回工单</a><h1>{{ ticket.title }}</h1><p class="muted">{{ ticket.ticket_id }} · 负责人 {{ ownership.assignee or '待分派' }}</p></div><div class="actions">{{ status_chip(ticket.status, ticket.status|status) }}<span class="badge {{ ticket.priority }}">{{ ticket.priority }}</span></div></header>
+<div class="detail-grid"><section class="card">
+<h2>沟通记录</h2><div class="message"><strong>问题描述</strong><p>{{ ticket.description }}</p></div>
+{% if origin and account.role in ['support2','admin'] %}<details><summary>查看原问题和一级核实记录</summary>
+{% for message in origin.messages %}<article class="message"><strong>{{ message.kind }} · {{ message.author }}</strong><p>{{ message.text }}</p></article>{% endfor %}
+</details>{% endif %}
+{% for event in events %}
+<article class="message {{ 'internal' if event.event_type == 'INTERNAL_NOTE' else '' }}">
+<div class="message-meta"><strong>{{ event_names.get(event.event_type, event.event_type) }}</strong><span>{{ event.actor }} · {{ event.created_at|local }}</span></div>
+{% if event.note %}<p>{{ event.note }}</p>{% endif %}
+</article>{% endfor %}
+{% if ticket.status != 'CLOSED' %}
+{% if account.role == 'employee' %}
+<form method="post">{{ stamp() }}
+{% if ticket.status == 'RESOLVED' %}
+<label>结果反馈<textarea name="note" maxlength="8000" rows="3" placeholder="如果仍有问题，请说明现象"></textarea></label>
+{{ button('CLOSE','确认解决并关闭','primary') }} {{ button('REOPEN','仍有问题') }}
+{% else %}
+<label>补充信息<textarea name="note" required maxlength="8000" rows="3"></textarea></label>
+{{ button('EMPLOYEE_REPLY','提交补充','primary') }}
+{% endif %}</form>
+{% elif account.role == 'support2' and ownership.assignee == account.username %}
+<form method="post">{{ stamp() }}<label>处理内容<textarea name="note" required maxlength="8000" rows="4"></textarea></label>
+<div class="actions">{{ button('PUBLIC_REPLY','回复员工','primary') }}{{ button('INTERNAL_NOTE','写内部备注') }}
+{% if ticket.status == 'HUMAN_PROCESSING' %}{{ button('NEED_INFO','要求补充') }}{{ button('RESOLVE','提交解决方案') }}{% endif %}</div></form>
+{% elif account.role == 'support2' and not ownership.assignee %}
+<form method="post">{{ stamp() }}{{ button('ASSIGN','领取工单','primary') }}</form>
+{% endif %}
+{% endif %}
+</section><section class="card facts"><h2>工单信息</h2>
+<dl><dt>问题来源</dt><dd>{{ products.get(ownership.product_id, '历史工单') }}</dd><dt>提问人</dt><dd>{{ ownership.owner }}</dd>{% if ownership.reported_by %}<dt>上报人</dt><dd>{{ ownership.reported_by }}</dd>{% endif %}{% if origin %}<dt>原问题</dt><dd>{% if account.role in ['employee','support'] %}<a href="/questions/{{ origin.id }}">问题 {{ origin.id }}</a>{% else %}问题 {{ origin.id }}{% endif %}</dd>{% endif %}<dt>业务资产</dt><dd>{{ asset.name if asset else '—' }}</dd><dt>问题类别</dt><dd>{{ issue.name if issue else '待确认' }}</dd><dt>发生时间</dt><dd>{{ report.occurred_at|local if report else '—' }}</dd><dt>错误码</dt><dd>{{ ticket.error_code or '—' }}</dd><dt>影响范围</dt><dd>{{ ticket.impact_scope or '—' }}</dd>
+{% if evidence %}<dt>上报来源</dt><dd>{{ report.report_id if report else ticket.source }}</dd><dt>优先级依据</dt><dd>{{ evidence.rule }} · {{ evidence.severity }}{% if evidence.error_hint %}<br>{{ evidence.error_hint }}{% endif %}</dd><dt>首次人工回复</dt><dd>{{ sla.first_minutes }} / {{ ownership.first_reply_minutes }} 分钟{% if sla.first_done %} · 已回复{% endif %}</dd><dt>处理时限</dt><dd>{{ sla.resolution_minutes }} / {{ ownership.resolution_minutes }} 分钟{% if ticket.status == 'NEED_INFO' %} · 暂停{% endif %}</dd>{% endif %}
+</dl>
+{% if account.role == 'admin' and ticket.status != 'CLOSED' %}
+<form method="post">{{ stamp() }}{% if assignees %}<label>可选负责人<select name="target">{% for person in assignees %}<option value="{{ person.username }}">{{ person.username }}</option>{% endfor %}</select></label>{{ button('ASSIGN','分派') }}{% else %}<p>本部门当前没有可派单人员。</p>{% endif %}
+{% if ownership.assignee %}{{ button('RETURN','退回部门队列') }}{% endif %}</form>{% endif %}
+</section></div>
+{% elif view == 'availability' %}
+<header><h1>{{ '时段审批' if account.role == 'admin' else '可用时间' }}</h1></header>
+{% if account.role == 'support2' %}<section class="card"><h2>登记不可用时段</h2><form method="post">{{ token() }}<div class="form-grid">
+<label>开始时间（北京时间）<input type="datetime-local" name="start" required></label><label>结束时间（北京时间）<input type="datetime-local" name="end" required></label></div><button>提交审批</button></form></section>{% endif %}
+<section class="card table-wrap"><table><thead><tr><th>账号</th><th>开始</th><th>结束</th><th>审批状态</th><th>审批记录</th></tr></thead><tbody>
+{% for row in rows %}<tr><td>{{ row.username }}</td><td>{{ row.starts_at|local }}</td><td>{{ row.ends_at|local }}</td><td>{{ status_chip(row.status, {'PENDING':'待审批','APPROVED':'已批准','REJECTED':'已驳回'}[row.status]) }}
+{% if row.status == 'APPROVED' %}<small>{{ '当前不可用' if (row.starts_at|utc) <= now < (row.ends_at|utc) else ('尚未生效' if now < (row.starts_at|utc) else '已结束') }}</small>{% endif %}</td><td>
+{% if account.role == 'admin' and row.status == 'PENDING' %}<form method="post" class="actions">{{ token() }}<input type="hidden" name="id" value="{{ row.id }}"><button name="decision" value="APPROVED">批准</button><button name="decision" class="secondary" value="REJECTED">驳回</button></form>
+{% else %}{{ row.reviewed_by or '—' }} {{ row.reviewed_at|local }}{% endif %}</td></tr>
+{% else %}<tr><td colspan="5">暂无登记。</td></tr>{% endfor %}</tbody></table></section>
+{% elif view == 'accounts' %}
+<header><h1>账号与部门</h1></header>
+<div class="detail-grid"><section class="card"><h2>创建账号</h2><form method="post">{{ token() }}<label>账号<input name="username" required maxlength="64"></label>
+<label>角色<select name="role"><option value="employee">用户</option><option value="support">一级工作人员</option><option value="support2">二级工作人员</option><option value="admin">管理员</option></select></label>
+<label>部门<select name="department">{% for d in departments %}<option value="{{ d.id }}">{{ d.name }}</option>{% endfor %}</select></label>
+{{ button('create','生成账号','primary') }}</form></section>
+<section class="card"><h2>新增部门</h2><form method="post">{{ token() }}
+<label>部门编号<input name="code" required maxlength="40"></label><label>部门名<input name="name" required maxlength="200"></label><label>首个业务资产<input name="asset" required maxlength="200"></label>{{ button('department','新增部门','primary') }}</form></section></div>
+<section class="card"><h2>已有账号</h2>
+{% for person in people %}
+<form method="post" class="account-row">{{ token() }}<input type="hidden" name="username" value="{{ person.username }}">
+<div><strong>{{ person.username }}</strong><small>{{ '启用' if person.active else '停用' }}</small></div>
+<label>角色<select name="role">{% for key, value in [('employee','用户'),('support','一级工作人员'),('support2','二级工作人员'),('admin','管理员')] %}<option value="{{ key }}" {% if person.role == key %}selected{% endif %}>{{ value }}</option>{% endfor %}</select></label>
+<label>部门<select name="department">{% for d in departments %}<option value="{{ d.id }}" {% if person.department_id == d.id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></label>
+<div class="actions">{{ button('update','保存权限') }}{{ button('reset','重置密码') }}{{ button('disable' if person.active else 'enable','停用' if person.active else '启用') }}</div></form>
+{% endfor %}</section>
+{% elif view == 'knowledge' %}
+<header><h1>{{ '知识发布' if account.role == 'admin' else '知识问答' }}</h1></header>
+<section class="card"><form method="post">{{ token() }}<label>公开问题<input name="question" required maxlength="200" placeholder="可从下方已发布条目选择"></label>{{ button('ask','查询','primary') }}</form>
+{% if asked %}{% if answer %}<div class="message"><strong>{{ answer.provider }}</strong><p>{{ answer.text }}</p><a href="{{ answer.source }}" target="_blank" rel="noopener noreferrer">文档来源</a></div>
+{% else %}<p>没有匹配的公开条目。{% if account.role == 'employee' %}<a href="/report">提交问题</a>{% endif %}</p>{% endif %}{% endif %}</section>
+{% if account.role == 'admin' %}<section class="card"><h2>新增草稿</h2><form method="post">{{ token() }}
+<label>产品<select name="product_id" required>{% for code,name in products.items() %}<option value="{{ code }}">{{ name }}</option>{% endfor %}</select></label>
+<label>标准问题<input name="question" required maxlength="200"></label>
+<label>常见问法（用顿号分隔）<input name="aliases" maxlength="400"></label><label>适用端<input name="audience" maxlength="40" placeholder="如学生端"></label>
+<label>公开摘录<textarea name="excerpt" required maxlength="4000" rows="4"></textarea></label><label>HTTPS 来源<input name="source" type="url" required maxlength="500"></label>{{ button('draft','保存草稿','primary') }}</form></section>{% endif %}
+<section class="card"><h2>{{ '知识条目' if account.role == 'admin' else '已发布问题' }}</h2>
+{% for article in articles %}<article class="message"><strong>{{ article.question }}</strong>
+{% if account.role == 'admin' %}<p>{{ article.excerpt }}</p><small>{{ {'DRAFT':'草稿','PUBLISHED':'已发布','WITHDRAWN':'已下架'}[article.status] }} · {{ article.author }}</small>{% endif %}
+<form method="post" class="actions">{{ token() }}<input type="hidden" name="id" value="{{ article.id }}"><input type="hidden" name="question" value="{{ article.question }}">
+{% if article.status == 'PUBLISHED' and not article.product_id %}{{ button('ask','查看回答') }}{% endif %}
+{% if account.role == 'admin' and article.status != 'WITHDRAWN' %}{{ button('PUBLISHED' if article.status == 'DRAFT' else 'WITHDRAWN','审批并发布' if article.status == 'DRAFT' else '下架') }}{% endif %}</form>
+</article>{% else %}<p>暂无知识条目。</p>{% endfor %}</section>
+{% elif view == 'operations' %}
+<header><h1>运营与审计</h1></header><div class="stats">
+{% for label, total in counts.items() %}<a class="card stat" href="/tickets?queue={{ links[loop.index0] }}"><span>{{ label }}</span><strong>{{ total }}</strong></a>{% endfor %}</div>
+<section class="card table-wrap"><h2>最近操作</h2><table><thead><tr><th>时间</th><th>账号</th><th>动作</th><th>对象</th></tr></thead><tbody>
+{% for event in audit %}<tr><td>{{ event.created_at|local }}</td><td>{{ event.actor }}</td><td>{{ event.event }}</td><td>{% if event.subject.startswith('TKT-') %}<a href="/tickets/{{ event.subject }}">{{ event.subject }}</a>{% else %}{{ event.subject }}{% endif %}</td></tr>
+{% else %}<tr><td colspan="4">暂无操作记录。</td></tr>{% endfor %}
+</tbody></table></section>
+{% endif %}
+</main></body></html>

@@ -1,0 +1,7 @@
+.env
+.env.enterprise
+.git
+.venv
+node_modules
+tmp
+data/*.db

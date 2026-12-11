@@ -1,8 +1,13 @@
-# 企业云产品智能支持与工单协同 Agent
+# CloudPilot 双产品知识问答与两级工单 Agent
 
-这是一个面向企业云 AI 产品咨询、API 故障排查和人工工单协同的求职项目。用户提交问题后，系统会先脱敏，再进行意图分类和信息完整性检查；信息充分时检索知识库并调用诊断工具，证据不足或风险较高时创建人工工单。
+个人演示项目。通过「校园事务助手」和「职业成长导航」两个虚拟产品，展示产品咨询如何从知识问答转入人工核实、二级处理与用户结案。
 
-项目使用虚拟产品 **CloudPilot AI** 和模拟账户数据。界面中的服务状态、账户额度和工单结果均属于演示环境，不代表腾讯云或其他真实平台状态。
+- **产品问答**：按所选产品本地检索 103 条演示知识，使用 Kimi 生成带章节出处的回答。模型调用仅携带匹配条目的标准问题及演示片段，员工原话和工单留在本地。调用不可用时显示匹配摘录。
+- **两级处理**：一级补齐分类、影响范围、发生时间和复现信息，重复提交归并到原工单。二级接单、内部备注、要求补充与提交方案，用户从原问题查看结果并确认结案。
+- **权限和交付**：按角色与部门限定可见范围。管理端提供派单、知识发布、交接与审计，配套 FastAPI、SQLite 本机演示及 PostgreSQL / Docker Compose 部署配置。
+- **验证**：使用演示数据覆盖分产品检索、重复上报、跨部门隔离和工单结案。 [启动及验收步骤](docs/enterprise-pilot.md)
+
+仓库还提供原版云 API 诊断场景，见下方说明。
 
 ## 核心演示
 
@@ -21,7 +26,7 @@ flowchart LR
     A --> S[脱敏与分诊]
     A --> R[知识检索]
     A --> T[诊断工具]
-    A --> L[腾讯混元或 Mock]
+    A --> L[Kimi、腾讯混元或 Mock]
     A --> K[工单状态机]
     R --> KB[(知识文档)]
     K --> DB[(SQLite)]
@@ -33,7 +38,7 @@ flowchart LR
 - FastAPI、Pydantic、SQLAlchemy、SQLite
 - LangGraph 可选编排层；核心工作流不依赖框架也能运行
 - Chroma 可选向量存储；默认离线检索器保证演示稳定
-- 腾讯混元 OpenAI 兼容接口；没有 Key 时自动使用 Mock
+- Kimi 和腾讯混元通过兼容接口生成回答，调用失败或缺少 Key 时使用 Mock
 - Streamlit 演示界面
 - pytest 和 42 条固定评测样例
 
@@ -52,10 +57,20 @@ Windows PowerShell：
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
-Copy-Item .env.example .env
+if (-not (Test-Path -LiteralPath '.env')) { Copy-Item .env.example .env }
 ```
 
-默认 `LLM_PROVIDER=mock`，无需密钥即可运行。接入腾讯混元时修改 `.env`：
+默认 `LLM_PROVIDER=mock`，无需密钥即可运行。使用 Kimi 时，在项目根目录的 `.env` 中填写以下配置。模型用你在开放平台有权限调用的 ID，默认使用 `kimi-k3`。
+
+```dotenv
+LLM_PROVIDER=kimi
+KIMI_API_KEY=在这里填已有的月之暗面开放平台APIKey
+KIMI_BASE_URL=https://api.moonshot.cn/v1
+KIMI_MODEL=kimi-k3
+KIMI_TIMEOUT_SECONDS=30
+```
+
+使用腾讯混元时，在 `.env` 中填写以下配置。
 
 ```text
 LLM_PROVIDER=hunyuan
@@ -69,7 +84,7 @@ HUNYUAN_MODEL=hy3
 ### 2. 启动后端
 
 ```powershell
-uvicorn app.main:app --reload
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --env-file .env --reload
 ```
 
 - API 文档：<http://127.0.0.1:8000/docs>

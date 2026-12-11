@@ -29,6 +29,20 @@ class Settings(BaseModel):
     hunyuan_timeout_seconds: float = Field(
         default_factory=lambda: float(os.getenv("HUNYUAN_TIMEOUT_SECONDS", "30"))
     )
+    kimi_api_key: str | None = Field(
+        default_factory=lambda: os.getenv("KIMI_API_KEY") or None,
+        repr=False,
+    )
+    kimi_base_url: str = Field(
+        default_factory=lambda: os.getenv("KIMI_BASE_URL", "https://api.moonshot.cn/v1")
+    )
+    kimi_model: str = Field(default_factory=lambda: os.getenv("KIMI_MODEL", "kimi-k3"))
+    kimi_timeout_seconds: float = Field(
+        default_factory=lambda: float(os.getenv("KIMI_TIMEOUT_SECONDS", "30")),
+        validate_default=True,
+        gt=0,
+        allow_inf_nan=False,
+    )
     retriever_backend: str = Field(default_factory=lambda: os.getenv("RETRIEVER_BACKEND", "simple"))
     chroma_path: Path = Field(
         default_factory=lambda: Path(os.getenv("CHROMA_PATH", PROJECT_ROOT / "data" / "chroma"))

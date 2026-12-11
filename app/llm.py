@@ -70,14 +70,23 @@ class MockLLMClient(LLMClient):
         return LLMResult(text=answer, provider="mock")
 
 
-class HunyuanLLMClient(LLMClient):
-    def __init__(self, settings: Settings):
-        if not settings.hunyuan_api_key:
-            raise ValueError("未配置 HUNYUAN_API_KEY")
-        self.api_key = settings.hunyuan_api_key
-        self.base_url = settings.hunyuan_base_url.rstrip("/")
-        self.model = settings.hunyuan_model
-        self.timeout = settings.hunyuan_timeout_seconds
+class ChatCompletionsLLMClient(LLMClient):
+    def __init__(
+        self,
+        *,
+        provider: str,
+        api_key: str,
+        base_url: str,
+        model: str,
+        timeout: float,
+        generation_options: dict[str, Any],
+    ):
+        self.provider = provider
+        self.api_key = api_key
+        self.base_url = base_url.rstrip("/")
+        self.model = model
+        self.timeout = timeout
+        self.generation_options = generation_options
 
     def generate_answer(
         self,
@@ -106,8 +115,8 @@ class HunyuanLLMClient(LLMClient):
                     "content": f"用户问题：{question}\n可用依据：{json.dumps(context, ensure_ascii=False)}",
                 },
             ],
-            "temperature": 0.1,
             "stream": False,
+            **self.generation_options,
         }
         response = httpx.post(
             f"{self.base_url}/chat/completions",
@@ -117,18 +126,56 @@ class HunyuanLLMClient(LLMClient):
         )
         response.raise_for_status()
         data = response.json()
+        content = data["choices"][0]["message"]["content"]
+        if not isinstance(content, str) or not content.strip():
+            raise ValueError("模型未返回可展示的回答")
         usage = data.get("usage") or {}
         return LLMResult(
-            text=data["choices"][0]["message"]["content"],
+            text=content.strip(),
+            provider=self.provider,
+            usage={key: value for key, value in usage.items() if type(value) is int},
+        )
+
+
+class HunyuanLLMClient(ChatCompletionsLLMClient):
+    def __init__(self, settings: Settings):
+        if not settings.hunyuan_api_key:
+            raise ValueError("未配置 HUNYUAN_API_KEY")
+        super().__init__(
             provider="hunyuan",
-            usage={str(key): int(value) for key, value in usage.items() if isinstance(value, int)},
+            api_key=settings.hunyuan_api_key,
+            base_url=settings.hunyuan_base_url,
+            model=settings.hunyuan_model,
+            timeout=settings.hunyuan_timeout_seconds,
+            generation_options={"temperature": 0.1},
+        )
+
+
+class KimiLLMClient(ChatCompletionsLLMClient):
+    def __init__(self, settings: Settings):
+        api_key = (settings.kimi_api_key or "").strip()
+        if not api_key:
+            raise ValueError("未配置 KIMI_API_KEY")
+        generation_options = (
+            {"reasoning_effort": "low", "max_completion_tokens": 1024}
+            if settings.kimi_model.startswith("kimi-k3")
+            else {}
+        )
+        super().__init__(
+            provider="kimi",
+            api_key=api_key,
+            base_url=settings.kimi_base_url,
+            model=settings.kimi_model,
+            timeout=settings.kimi_timeout_seconds,
+            generation_options=generation_options,
         )
 
 
 class ResilientLLMClient(LLMClient):
-    def __init__(self, primary: LLMClient | None, fallback: LLMClient):
+    def __init__(self, primary: LLMClient | None, fallback: LLMClient, *, offline_reason: str = ""):
         self.primary = primary
         self.fallback = fallback
+        self.offline_reason = offline_reason
 
     def generate_answer(self, **kwargs: Any) -> LLMResult:
         if self.primary is not None:
@@ -138,12 +185,25 @@ class ResilientLLMClient(LLMClient):
                 result = self.fallback.generate_answer(**kwargs)
                 result.text += f"\n\n真实模型调用失败，已切换离线模式：{type(exc).__name__}。"
                 return result
-        return self.fallback.generate_answer(**kwargs)
+        result = self.fallback.generate_answer(**kwargs)
+        if self.offline_reason:
+            result.text += f"\n\n{self.offline_reason}"
+        return result
 
 
 def build_llm_client(settings: Settings) -> ResilientLLMClient:
     primary: LLMClient | None = None
-    if settings.llm_provider.lower() == "hunyuan" and settings.hunyuan_api_key:
+    fallback = MockLLMClient()
+    provider = settings.llm_provider.strip().lower()
+    if provider == "kimi":
+        if not (settings.kimi_api_key or "").strip():
+            return ResilientLLMClient(
+                primary=None,
+                fallback=fallback,
+                offline_reason="未配置 KIMI_API_KEY，已切换离线模式。",
+            )
+        primary = KimiLLMClient(settings)
+    elif provider == "hunyuan" and settings.hunyuan_api_key:
         primary = HunyuanLLMClient(settings)
-    return ResilientLLMClient(primary=primary, fallback=MockLLMClient())
+    return ResilientLLMClient(primary=primary, fallback=fallback)
 
