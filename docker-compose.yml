@@ -1,26 +1,18 @@
+# Local demo only. For an internal deployment use compose.enterprise.yml.
 services:
-  api:
+  portal:
     build: .
+    command: ["sh", "-c", "alembic -c portal-alembic.ini upgrade head && python -m app.portal_bootstrap --local-demo && exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --no-proxy-headers"]
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8020:8000"
     environment:
-      LLM_PROVIDER: ${LLM_PROVIDER:-mock}
+      PORTAL_HTTPS: "0"
+      PORTAL_KIMI_DAILY_CALLS: ${PORTAL_KIMI_DAILY_CALLS:-0}
       KIMI_API_KEY: ${KIMI_API_KEY:-}
       KIMI_BASE_URL: ${KIMI_BASE_URL:-https://api.moonshot.cn/v1}
       KIMI_MODEL: ${KIMI_MODEL:-kimi-k3}
       KIMI_TIMEOUT_SECONDS: ${KIMI_TIMEOUT_SECONDS:-30}
-      HUNYUAN_API_KEY: ${HUNYUAN_API_KEY:-}
-      HUNYUAN_BASE_URL: ${HUNYUAN_BASE_URL:-https://tokenhub.tencentcloudmaas.com/v1}
-      HUNYUAN_MODEL: ${HUNYUAN_MODEL:-hy3}
     volumes:
-      - ./data:/app/data
-  ui:
-    build: .
-    command: ["streamlit", "run", "ui/streamlit_app.py", "--server.address", "0.0.0.0"]
-    ports:
-      - "8501:8501"
-    environment:
-      SUPPORT_AGENT_API: http://api:8000
-    depends_on:
-      - api
-
+      - demo_data:/app/data
+volumes:
+  demo_data:

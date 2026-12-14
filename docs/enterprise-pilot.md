@@ -1,26 +1,16 @@
-# CloudPilot 企业服务台试点
+# CloudPilot 双产品智能问答与问题反馈系统 · 验收与部署
 
 ## 本机验收
 
-在 PowerShell 进入项目目录。以下命令初始化独立的企业数据库，适用于本机演练。
+在仓库根目录按 [README](../README.md) 安装依赖，运行 `python -m app`（使用项目虚拟环境的 Python）。启动器先迁移默认 SQLite 数据库，再初始化本机演示账号和两份虚拟手册，最后运行 `app.main:app`。
 
-```powershell
-Set-Location cloud-support-agent
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe -m alembic -c portal-alembic.ini upgrade head
-.\.venv\Scripts\python.exe -m app.portal_bootstrap --local-demo
-$env:PORTAL_HTTPS = '0'
-$env:PORTAL_KIMI_DAILY_CALLS = '20'
-.\.venv\Scripts\python.exe -m uvicorn app.portal:app --host 127.0.0.1 --port 8020 --env-file .env
-```
-
-打开 [企业服务台](http://127.0.0.1:8020)。本机验收账号为用户 `user`、一级工作人员 `support`、二级工作人员 `support2` 和管理员 `admin`，初始密码均为 `123456`。以上启动方式从本地 `.env` 加载已有 Kimi Key。离线验收时把每日调用上限设为 `0`，并省略 `--env-file .env`。
+访问 [产品问答与反馈](http://127.0.0.1:8020)。用不同的浏览器配置文件分别登录，或从侧栏账户菜单退出再切换角色。本机用户 `user`、一级工作人员 `support`、二级工作人员 `support2` 和管理员 `admin` 的初始密码都是 `123456`。只用虚拟数据，勿将本机演示账号用于内网部署。
 
 | 步骤 | 操作 | 预期 |
 |---|---|---|
 | 1 | 用户选校园事务助手，问「我提交的请假申请到哪儿看处理进度？」 | 可展开请假进度章节。启用 Kimi 后生成回答并记录实际用量 |
 | 2 | 用户点「未解决，交给工作人员」。一级点「待核实问题」，确认后填复现步骤、发生时间、分类和影响范围并上报 | 二级队列出现工单。重复点提交时返回同一编号 |
-| 3 | 二级领取工单，写内部备注，再要求补充。用户在原问题页面提交补充 | 内部备注只出现在授权工作区。工单暂停后恢复计时 |
+| 3 | 二级领取工单，写内部备注，再要求补充。用户在原问题页面提交补充 | 内部备注只出现在授权工作区。等待补充期间处理计时暂停，收到补充后恢复 |
 | 4 | 二级提交解决方案，用户从原问题点击确认关闭 | 同一张工单关闭，管理员的审计可回到详情 |
 | 5 | 一级另外代报 P1，二级领取后登记当前不可用时段，管理员批准 | 工单出现在待交接。退回队列后显示待分派，当前不可用的账号无法重新领取 |
 | 6 | 管理员按产品发布虚拟知识，用户输入同义问法 | 检索范围限于所选产品。下架后的条目退出检索 |
@@ -67,4 +57,4 @@ docker compose --env-file .env.enterprise -f compose.enterprise.yml exec -T db p
 docker compose --env-file .env.enterprise -f compose.enterprise.yml exec -T db psql -U cloudpilot -d cloudpilot_restore -c "SELECT (SELECT count(*) FROM tickets) AS tickets, (SELECT count(*) FROM timeline_events) AS events;"
 ```
 
-恢复库启用前撤销历史会话，要求使用者重新登录。检查代理证书、数据库地址、账号和待办数量，再由试点负责人确认切换。门户正式部署使用 compose.enterprise.yml，原 Streamlit 和 Swagger 适用于独立演示环境。
+恢复库启用前撤销历史会话，要求使用者重新登录。检查代理证书、数据库地址、账号和待办数量，再由试点负责人确认切换。内网试点使用 compose.enterprise.yml。旧版的部署说明见 [v1 归档](../LEGACY.md)。

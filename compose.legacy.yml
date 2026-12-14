@@ -1,0 +1,26 @@
+services:
+  api:
+    build: .
+    command: ["uvicorn", "app.legacy_api:app", "--host", "0.0.0.0", "--port", "8000"]
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      LLM_PROVIDER: ${LLM_PROVIDER:-mock}
+      KIMI_API_KEY: ${KIMI_API_KEY:-}
+      KIMI_BASE_URL: ${KIMI_BASE_URL:-https://api.moonshot.cn/v1}
+      KIMI_MODEL: ${KIMI_MODEL:-kimi-k3}
+      KIMI_TIMEOUT_SECONDS: ${KIMI_TIMEOUT_SECONDS:-30}
+      HUNYUAN_API_KEY: ${HUNYUAN_API_KEY:-}
+      HUNYUAN_BASE_URL: ${HUNYUAN_BASE_URL:-https://tokenhub.tencentcloudmaas.com/v1}
+      HUNYUAN_MODEL: ${HUNYUAN_MODEL:-hy3}
+    volumes:
+      - ./data:/app/data
+  ui:
+    build: .
+    command: ["streamlit", "run", "ui/streamlit_app.py", "--server.address", "0.0.0.0"]
+    ports:
+      - "127.0.0.1:8501:8501"
+    environment:
+      SUPPORT_AGENT_API: http://api:8000
+    depends_on:
+      - api

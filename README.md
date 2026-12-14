@@ -1,195 +1,94 @@
-# CloudPilot 双产品知识问答与两级工单 Agent
+# CloudPilot 双产品智能问答与问题反馈系统
 
-个人演示项目。通过「校园事务助手」和「职业成长导航」两个虚拟产品，展示产品咨询如何从知识问答转入人工核实、二级处理与用户结案。
+**选产品、问问题、查手册。没有解决时，把这段对话交给工作人员，回到同一页查看进度并确认结果。**
 
-- **产品问答**：按所选产品本地检索 103 条演示知识，使用 Kimi 生成带章节出处的回答。模型调用仅携带匹配条目的标准问题及演示片段，员工原话和工单留在本地。调用不可用时显示匹配摘录。
-- **两级处理**：一级补齐分类、影响范围、发生时间和复现信息，重复提交归并到原工单。二级接单、内部备注、要求补充与提交方案，用户从原问题查看结果并确认结案。
-- **权限和交付**：按角色与部门限定可见范围。管理端提供派单、知识发布、交接与审计，配套 FastAPI、SQLite 本机演示及 PostgreSQL / Docker Compose 部署配置。
-- **验证**：使用演示数据覆盖分产品检索、重复上报、跨部门隔离和工单结案。 [启动及验收步骤](docs/enterprise-pilot.md)
+CloudPilot 是一个可以在本机运行的教育软件支持系统。公开版使用两个虚拟产品和 103 条演示知识。默认离线运行，配置 Kimi 后可根据检索到的手册片段生成回答。
 
-仓库还提供原版云 API 诊断场景，见下方说明。
+[快速启动](#快速启动) · [角色与演示](#角色与演示) · [系统架构](docs/架构说明.md) · [试点部署和验收](docs/enterprise-pilot.md) · [知识库](knowledge/portal_products.json)
 
-## 核心演示
+## 先试两个问题
 
-1. 知识问答：询问“API Key 应该放在哪里”，系统返回带来源的回答。
-2. 工具诊断：提交“429、部分请求失败、demo-account”，系统查询错误码和模拟账户额度。
-3. 人工升级：提交“生产环境刚刚所有请求 503”，系统创建 P1 工单并保留处理时间线。
+| 选择产品 | 输入问题 | 可以核对的结果 |
+| --- | --- | --- |
+| 校园事务助手 · 63 条 | 我提交的请假申请到哪儿看处理进度？ | 展开手册第 02 节，查看申请进度入口 |
+| 职业成长导航 · 40 条 | 我收藏了一个岗位，怎么把它设成目标，再看还缺哪些能力？ | 查看目标岗位相关章节，核对后续操作 |
 
-## 系统架构
+两份手册只提供操作指引。系统没有接入真实学校、学生档案或审批后台，不能查询个人审批结果。
 
-```mermaid
-flowchart LR
-    U[用户] --> UI[Streamlit]
-    E[支持工程师] --> UI
-    UI --> API[FastAPI]
-    API --> A[Agent 工作流]
-    A --> S[脱敏与分诊]
-    A --> R[知识检索]
-    A --> T[诊断工具]
-    A --> L[Kimi、腾讯混元或 Mock]
-    A --> K[工单状态机]
-    R --> KB[(知识文档)]
-    K --> DB[(SQLite)]
-    T --> D[(演示状态和额度数据)]
-```
+## 快速启动
 
-## 技术栈
-
-- FastAPI、Pydantic、SQLAlchemy、SQLite
-- LangGraph 可选编排层；核心工作流不依赖框架也能运行
-- Chroma 可选向量存储；默认离线检索器保证演示稳定
-- Kimi 和腾讯混元通过兼容接口生成回答，调用失败或缺少 Key 时使用 Mock
-- Streamlit 演示界面
-- pytest 和 42 条固定评测样例
-
-腾讯混元的兼容接口可通过 OpenAI 风格的 `/chat/completions` 调用。本项目默认使用 TokenHub 中国大陆地址，也允许通过环境变量切换到已有混元兼容地址。配置前请以腾讯云当前文档为准：
-
-- [腾讯混元 OpenAI 兼容接口](https://cloud.tencent.com/document/product/1729/111007)
-- [TokenHub 语言模型调用概览](https://intl.cloud.tencent.com/zh/document/product/1300/80632)
-
-## 本地启动
-
-### 1. 创建环境
-
-Windows PowerShell：
+在仓库根目录使用 Python 3.11 或 3.12。Windows PowerShell 可直接复制下面三行，无需激活虚拟环境。
 
 ```powershell
 python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install -r requirements.txt
-if (-not (Test-Path -LiteralPath '.env')) { Copy-Item .env.example .env }
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m app
 ```
 
-默认 `LLM_PROVIDER=mock`，无需密钥即可运行。使用 Kimi 时，在项目根目录的 `.env` 中填写以下配置。模型用你在开放平台有权限调用的 ID，默认使用 `kimi-k3`。
+macOS 或 Linux 使用以下命令。
 
-```dotenv
-LLM_PROVIDER=kimi
-KIMI_API_KEY=在这里填已有的月之暗面开放平台APIKey
-KIMI_BASE_URL=https://api.moonshot.cn/v1
-KIMI_MODEL=kimi-k3
-KIMI_TIMEOUT_SECONDS=30
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python -m app
 ```
 
-使用腾讯混元时，在 `.env` 中填写以下配置。
+打开 **[http://127.0.0.1:8020](http://127.0.0.1:8020)**，先用 `user` 登录。本机四个演示账号的初始密码都是 `123456`。再次运行只需要最后一行。启动器自动执行数据库迁移、准备账号和手册，再启动一个 FastAPI 服务。
 
-```text
-LLM_PROVIDER=hunyuan
-HUNYUAN_API_KEY=你的APIKey
-HUNYUAN_BASE_URL=https://tokenhub.tencentcloudmaas.com/v1
-HUNYUAN_MODEL=hy3
+也可以选择 `docker compose up --build`，使用相同地址和独立的 Docker 数据卷。两种方式不要同时占用 8020。演示账号只适合本机虚拟数据，内网试点请用[独立凭据、HTTPS 与 PostgreSQL 配置](docs/enterprise-pilot.md)。
+
+## 角色与演示
+
+| 账号 | 页面 | 体验一次完整处理 |
+| --- | --- | --- |
+| `user` 用户 | 产品提问、我的问题 | 选产品后提问，展开引用。点击「未解决，交给工作人员」 |
+| `support` 一级工作人员 | 待核实问题、上报登记、我的上报 | 查看原对话，公开追问，填写问题类别、发生时间、影响和复现信息后上报 |
+| `support2` 二级工作人员 | 待接单、我的处理、可用时间 | 领取本部门工单，写内部备注、要求补充、提交方案 |
+| `admin` 管理员 | 运营与审计、派单与交接、知识发布、账号与部门 | 从积压数字进入工单，检查处理人、时限和操作记录 |
+
+最后切回 `user`，打开「我的问题」。用户可以确认解决，也可以说明仍然存在的问题，退回继续处理。内部备注仅在授权范围内展示。切换身份时先从侧栏退出，或使用独立的浏览器配置文件。
+
+## 问答与人工协作
+
+```mermaid
+flowchart TD
+    A[用户选择产品并提问] --> B[本地脱敏与分产品检索]
+    B -->|命中| C[公开手册片段]
+    C -->|已配置并有额度| D[Kimi 生成指引]
+    D -->|成功| E[回答与章节引用]
+    C -->|离线| E
+    D -->|调用失败| E
+    B -->|依据不足| F[提示需要核实]
+    E -->|未解决| G[用户申请人工核实]
+    F --> G
+    G --> H[一级核实和登记]
+    H --> I[二级接单与处理]
+    I --> J[用户确认]
+    J -->|仍有问题| I
+    J -->|已解决| K[结案]
+    E -->|已解决| K
 ```
 
-不要把 `.env` 或真实密钥提交到 Git。
+- **知识边界**　只检索所选产品已发布的条目。Kimi 接收标准问题和匹配片段，用户原话、工单及内部备注留在本地。缺少依据时提示人工核实。
+- **处理记录**　重复上报返回原单。后台校验人员角色、部门、可用时间和工单版本，保留操作时间线。
+- **运营视图**　未分派、待分派 P1、逾期未关闭和待交接均可点击查看明细。最近 100 条审计记录按每页 10 条展示。
 
-### 2. 启动后端
+## 使用 Kimi
 
-```powershell
-.\.venv\Scripts\python.exe -m uvicorn app.main:app --env-file .env --reload
+可在根目录复制 `.env.example` 为 `.env`，填写 `KIMI_API_KEY` 和有权限的 `KIMI_MODEL`，将 `PORTAL_KIMI_DAILY_CALLS` 设为正整数后重启。默认上限为 0，达到上限或调用失败时直接展示公开手册摘录。请勿提交密钥、数据库或真实业务资料。
+
+## 开发与验证
+
+门户使用 FastAPI、Jinja2、SQLAlchemy、Alembic 和 SQLite。主入口为 [app.main:app](app/main.py)，[门户路由](app/portal.py)、[检索和 Kimi](app/portal_knowledge.py)、[问题记录](app/portal_questions.py) 与 [工单规则](app/portal_tickets.py) 可分别阅读。
+
+在已安装依赖的 Python 环境中运行门户测试。
+
+```bash
+python -m pytest tests/test_dual_products.py tests/test_enterprise_portal.py
 ```
 
-- API 文档：<http://127.0.0.1:8000/docs>
-- 健康检查：<http://127.0.0.1:8000/health>
+覆盖分产品检索、模型请求边界、离线降级、重复提交、跨部门隔离、人工处理、时限、交接和审计分页。完整回归可执行 `make test`。
 
-### 3. 启动界面
+---
 
-另开一个终端：
-
-```powershell
-streamlit run ui/streamlit_app.py
-```
-
-打开 <http://127.0.0.1:8501>。
-
-### Docker
-
-```powershell
-docker compose up --build
-```
-
-## API 示例
-
-```powershell
-$body = @{
-  session_id = "demo-001"
-  message = "返回 429，部分请求失败，Request ID: req-429-001"
-  account_id = "demo-account"
-} | ConvertTo-Json
-
-Invoke-RestMethod -Method Post `
-  -Uri http://127.0.0.1:8000/api/v1/chat `
-  -ContentType application/json `
-  -Body $body
-```
-
-主要接口：
-
-| 方法 | 路径 | 用途 |
-|---|---|---|
-| POST | `/api/v1/chat` | 推进 Agent 对话 |
-| POST | `/api/v1/tickets` | 手工创建工单 |
-| GET | `/api/v1/tickets` | 查询工单列表 |
-| GET | `/api/v1/tickets/{ticket_id}` | 查询工单详情 |
-| PATCH | `/api/v1/tickets/{ticket_id}/status` | 按状态机更新工单 |
-| POST | `/api/v1/tickets/{ticket_id}/feedback` | 记录解决反馈 |
-| GET | `/api/v1/tickets/{ticket_id}/timeline` | 查询审计时间线 |
-
-## 测试与评测
-
-```powershell
-pytest --cov=app --cov-report=term-missing
-python scripts/run_evaluation.py
-python scripts/demo_scenarios.py
-```
-
-评测脚本读取 `data/evaluation_cases.json`，生成：
-
-- `reports/evaluation_results.csv`：逐条预测结果；
-- `reports/metrics.json`：可重复计算的指标；
-- `reports/测试报告.md`：对结果、失败案例和限制的解释。
-
-本地延迟只统计规则、检索和工具选择，不包含腾讯混元网络耗时。接入真实模型后，需要补充人工引用检查和 Token 用量。
-
-当前基线：24 项自动化测试全部通过；42 条自建固定样例上的意图分类、Recall@3、追问、工具选择、升级与脱敏检查均为 100%。这是小规模开发测试集的流程验证结果，不是生产性能承诺，完整口径见测试报告。
-
-## 正式交付物
-
-- [系统架构图](docs/system_architecture.svg)
-- [两页解决方案 DOCX](docs/deliverables/企业云产品智能支持与工单协同Agent_两页解决方案.docx) / [PDF](docs/deliverables/企业云产品智能支持与工单协同Agent_两页解决方案.pdf)
-- [测试报告 DOCX](docs/deliverables/企业云产品智能支持与工单协同Agent_测试报告.docx) / [PDF](docs/deliverables/企业云产品智能支持与工单协同Agent_测试报告.pdf)
-- [9 页项目汇报 PPT](docs/deliverables/企业云产品智能支持与工单协同Agent_项目汇报.pptx)
-- [2–3 分钟中文旁白演示视频](docs/deliverables/企业云产品智能支持与工单协同Agent_演示视频.mp4)
-- [面试讲解与 12 个追问](docs/面试讲解与问答.md)
-- [简历描述与指标口径](docs/简历描述.md)
-
-## 设计取舍
-
-- 普通 Python 工作流保存核心业务逻辑，LangGraph 只负责可替换的编排层。
-- 默认离线检索器避免首次启动下载大型模型；设置 `RETRIEVER_BACKEND=chroma` 后使用 Chroma 和确定性中文 n-gram 向量。
-- 模型只负责理解与表达，错误码、额度、服务状态和工单流转由程序执行。
-- 工单状态机拒绝非法跳转，解决后才允许标记为候选知识。
-- 发现敏感信息、生产大面积异常或用户明确要求人工时，系统直接升级。
-
-## 项目结构
-
-```text
-app/            FastAPI、Agent、RAG、工具与工单逻辑
-ui/             Streamlit 用户端和工程师端
-knowledge/      17 篇虚拟产品知识文档
-data/           42 条评测样例与演示数据
-tests/          单元和流程测试
-reports/        指标与测试报告
-docs/           架构图、解决方案、PPT、视频和面试材料
-scripts/        评测、演示和制品生成脚本
-```
-
-## 安全边界
-
-- 不连接真实云账户、CRM 或工单平台。
-- 不把工具结果描述成真实腾讯云状态。
-- 在日志、工单和模型调用前遮盖 API Key、SecretID、手机号和邮箱。
-- 知识库使用自行编写的虚拟产品资料，不包含培训内部材料。
-- 无可靠依据时拒绝下结论并转人工。
-
-## 面试讲解
-
-建议沿着五个问题展开：为什么需要这套系统、工作流如何分支、模型和程序如何分工、怎样评测、下一步如何接入真实企业系统。完整话术见 `docs/面试讲解与问答.md`。
+[历史版本与旧版交付物](LEGACY.md) 单独保留。v1 的演示视频、评测和接口只对应旧版云 API 诊断场景。

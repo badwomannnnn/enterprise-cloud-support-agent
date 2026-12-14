@@ -71,6 +71,8 @@ class MockLLMClient(LLMClient):
 
 
 class ChatCompletionsLLMClient(LLMClient):
+    system_instruction: str | None = None
+
     def __init__(
         self,
         *,
@@ -101,7 +103,7 @@ class ChatCompletionsLLMClient(LLMClient):
             "citations": [citation.model_dump() for citation in citations],
             "tool_results": [call.model_dump() for call in tool_calls],
         }
-        system = (
+        system = self.system_instruction or (
             "你是企业云产品技术支持助手。只能依据提供的知识片段和工具结果回答。"
             "若依据不足，明确说无法判断并建议转人工。工具结果全部来自演示环境，必须明确标注。"
             "不要输出或猜测密钥。答案使用中文，先写诊断依据，再写可执行步骤，最后列出引用标题。"

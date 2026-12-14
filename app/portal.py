@@ -5,7 +5,7 @@ from pathlib import Path
 from secrets import token_urlsafe
 from zoneinfo import ZoneInfo
 
-from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from starlette.concurrency import run_in_threadpool
@@ -14,6 +14,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm.exc import StaleDataError
 
+from app import PORTAL_TITLE
 from app.intake_reports import ReportCreate, ReportReplayConflict
 from app.intake_store import IntakeArchiveRow, IntakeDepartmentRow, IntakeIssueTypeRow
 from app.models import utcnow
@@ -43,7 +44,7 @@ async def lifespan(_):
     yield
 
 
-app = FastAPI(title="CloudPilot", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
+app = FastAPI(title=PORTAL_TITLE, version="2.0.0", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
 templates = Jinja2Templates(directory=ROOT)
 templates.env.filters["local"] = lambda value: utc(value).astimezone(ZONE).strftime("%m-%d %H:%M") if value else "—"
 templates.env.filters["status"] = lambda value: STATUS.get(value, value)
@@ -466,15 +467,34 @@ async def knowledge_action(request: Request, db=Depends(portal_db)):
 
 
 @app.get("/admin/operations")
-def operations(request: Request, db=Depends(portal_db)):
+def operations(request: Request, audit_page: int = Query(1, ge=1), db=Depends(portal_db)):
     account = current_account(request, db, role="admin")
     now = utcnow()
     rows = ticket_list(db, account, "")
-    counts = {
-        "未分派": sum(o.assignee is None and t.status != "CLOSED" for t, o in rows),
-        "待分派 P1": sum(o.assignee is None and t.priority == "P1" and t.status != "CLOSED" for t, o in rows),
-        "逾期未关闭": sum(t.status != "CLOSED" and sla_snapshot(t, o, now)["late"] for t, o in rows),
-        "待交接": len(ticket_list(db, account, "handoff")),
-    }
-    return page(request, "operations", account, counts=counts, links=["queue", "p1", "late", "handoff"],
-                audit=db.scalars(select(PortalAudit).order_by(PortalAudit.id.desc()).limit(100)).all())
+    active = [(ticket, owner) for ticket, owner in rows if ticket.status != "CLOSED"]
+    metrics = [
+        ("未分派", sum(owner.assignee is None for _, owner in active), "queue", "stack"),
+        ("待分派 P1", sum(owner.assignee is None and ticket.priority == "P1" for ticket, owner in active), "p1", "flag"),
+        ("逾期未关闭", sum(sla_snapshot(ticket, owner, now)["late"] for ticket, owner in active), "late", "time"),
+        ("待交接", len(ticket_list(db, account, "handoff")), "handoff", "swap"),
+    ]
+    stages = [(state, label, sum(ticket.status == state for ticket, _ in rows)) for state, label in STATUS.items()]
+    recent = db.scalars(select(PortalAudit).order_by(PortalAudit.id.desc()).limit(100)).all()
+    page_size = 10
+    total_pages = max(1, (len(recent) + page_size - 1) // page_size)
+    page_number = min(audit_page, total_pages)
+    start = (page_number - 1) * page_size
+    return page(
+        request, "operations", account, metrics=metrics, stages=stages, ticket_total=len(rows),
+        audit=recent[start:start + page_size], audit_page=page_number, audit_pages=total_pages,
+        audit_total=len(recent), event_names=EVENT_NAMES,
+        audit_labels={
+            "TICKET_CREATED": "创建工单", "LOGIN": "登录", "LOGIN_FAILED": "登录失败", "LOGOUT": "退出登录",
+            "PASSWORD_CHANGED": "修改密码", "LOCAL_PASSWORD_SET": "设置验收密码", "ACCOUNT_CREATE": "创建账号",
+            "ACCOUNT_UPDATE": "更新账号权限", "ACCOUNT_DISABLE": "停用账号", "ACCOUNT_ENABLE": "启用账号",
+            "ACCOUNT_RESET": "重置密码", "DEPARTMENT_CREATED": "新增部门", "ARTICLE_DRAFTED": "创建知识草稿",
+            "ARTICLE_PUBLISHED": "发布知识", "ARTICLE_WITHDRAWN": "下架知识", "AVAILABILITY_REQUEST": "提交时段申请",
+            "AVAILABILITY_APPROVED": "批准时段", "AVAILABILITY_REJECTED": "驳回时段", "QUESTION_REVIEW": "请求人工核实",
+            "QUESTION_RESOLVED": "确认问题解决", "QUESTION_SUPPLEMENT": "补充问题", "QUESTION_REPLY": "一级回复",
+        },
+    )

@@ -63,7 +63,7 @@ def change_intake_user():
 
 
 st.set_page_config(page_title="CloudPilot 智能支持", page_icon="🛠️", layout="wide")
-st.title("企业云产品智能支持与工单协同 Agent")
+st.title("CloudPilot v1 · 云 API 诊断演示")
 st.caption("演示系统：服务状态、额度和工单数据均为模拟数据，不代表真实腾讯云状态。")
 
 st.session_state.setdefault("session_id", f"demo-{uuid.uuid4().hex[:8]}")

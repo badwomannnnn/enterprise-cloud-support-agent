@@ -6,6 +6,7 @@ alembic>=1.14,<2
 psycopg[binary]>=3.2,<4
 argon2-cffi>=23,<27
 jinja2>=3.1,<4
+tzdata>=2025.1
 python-multipart>=0.0.22,<1
 httpx>=0.28,<1
 python-dotenv>=1.0,<2

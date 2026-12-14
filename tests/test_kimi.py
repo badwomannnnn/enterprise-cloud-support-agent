@@ -7,7 +7,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-import app.main as main
+import app.legacy_api as main
 import app.services as services
 from app.config import Settings
 from app.database import get_db

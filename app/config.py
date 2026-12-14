@@ -11,7 +11,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
 
 class Settings(BaseModel):
-    app_name: str = "企业云产品智能支持与工单协同 Agent"
+    app_name: str = "CloudPilot v1 · 云 API 诊断演示"
     app_env: str = Field(default_factory=lambda: os.getenv("APP_ENV", "development"))
     database_url: str = Field(
         default_factory=lambda: os.getenv(

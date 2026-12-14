@@ -235,3 +235,26 @@ def test_resolution_clock_pauses_for_employee():
         "first_minutes": 20, "first_done": True, "resolution_minutes": 30, "late": False,
     }
     assert sla_snapshot(ticket, ownership, start + timedelta(minutes=61))["late"]
+
+
+def test_default_entrypoint_and_audit_pages(pilot):
+    from app.main import app as entry
+    from app.portal_models import PortalAudit
+
+    assert entry is app
+    factory, password = pilot
+    with factory.begin() as db:
+        db.add_all(PortalAudit(actor="manager", event="LOGIN", subject=f"sample-{i}") for i in range(105))
+    manager = sign_in("manager", password)
+    page = manager.get("/admin/operations")
+    assert f"<title>{entry.title}</title>" in page.text
+    assert "最近 100 条审计记录" in page.text and "?audit_page=2" in page.text
+    assert 'href="/tickets?queue=handoff"' in page.text
+    assert 'href="/tickets?status=CLOSED"' in page.text
+    assert "sample-104" in page.text and "sample-90" not in page.text
+    assert "sample-90" in manager.get("/admin/operations?audit_page=2").text
+    assert "第 10 / 10 页" in manager.get("/admin/operations?audit_page=99").text
+    assert manager.get("/admin/operations?audit_page=0").status_code == 422
+    user = sign_in("peer-user", password)
+    assert user.get("/admin/operations").status_code == 403
+    assert "产品提问" in user.get("/knowledge").text

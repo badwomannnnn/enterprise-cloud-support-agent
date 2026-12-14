@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>CloudPilot 企业服务台</title>
+<title>{{ request.app.title }}</title>
 <link rel="stylesheet" href="/static/portal.css">
 <script src="/static/portal.js" defer></script>
 </head>
@@ -12,13 +12,33 @@
 {% macro button(action, label, cls='secondary') %}<button class="{{ cls }}" name="action" value="{{ action }}">{{ label }}</button>{% endmacro %}
 {% macro stamp() %}{{ token() }}<input type="hidden" name="version" value="{{ ownership.version }}">{% endmacro %}
 {% set roles = {'employee':'用户','support':'一级工作人员','support2':'二级工作人员','admin':'管理员'} %}
+{% set icons = {
+  'chat': 'M20 11.5a7.8 7.8 0 0 1-8 7.5 9.4 9.4 0 0 1-3-.5L5 20l1-3.7A7.1 7.1 0 0 1 4 11.5a8 8 0 0 1 16 0ZM8.5 11.5h7',
+  'list': 'M7 6h13M7 12h13M7 18h13M4 6h.01M4 12h.01M4 18h.01',
+  'ticket': 'M5 5h14a2 2 0 0 1 2 2v3a2 2 0 0 0 0 4v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-3a2 2 0 0 0 0-4V7a2 2 0 0 1 2-2Zm9 3v.01m0 4v.01m0 4v.01',
+  'form': 'M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9Zm0 0v6h6M8 13h8m-8 4h6',
+  'stack': 'M5 7h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2Zm2-3h10M3 12h5l2 2h4l2-2h5',
+  'calendar': 'M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Zm2-2v4m10-4v4M3 10h18m-13 5h2m4 0h2',
+  'grid': 'M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Zm5 0v16m0-9h11',
+  'account': 'M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM4 21v-2a4 4 0 0 1 4-4h8a4 4 0 0 1 4 4v2',
+  'book': 'M5 4h14v16H6a2 2 0 0 1 0-4h13M5 4a2 2 0 0 0-2 2v12m5-9h7',
+  'flag': 'M5 21V4m0 1c4-4 8 4 14 0v10c-6 4-10-4-14 0',
+  'time': 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9-5v5l3 2',
+  'swap': 'M4 8h15m-4-4 4 4-4 4m5 4H5m4-4-4 4 4 4',
+  'arrow-up': 'M6 18 18 6M8 6h10v10',
+  'arrow-right': 'M4 12h15m-6-6 6 6-6 6',
+  'chevron': 'm9 5 7 7-7 7'
+} %}
+{% macro glyph(name) -%}
+<svg class="glyph" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ icons[name] }}"/></svg>
+{%- endmacro %}
 {% macro nav_link(url, title, icon, current=false) %}
-<a href="{{ url }}" {% if current %}aria-current="page"{% endif %}><i class="nav-icon icon-{{ icon }}" aria-hidden="true"></i>{{ title }}</a>
+<a href="{{ url }}" {% if current %}aria-current="page"{% endif %}>{{ glyph(icon) }}<span>{{ title }}</span></a>
 {% endmacro %}
 {% macro status_chip(code, title) %}<span class="status-chip status-{{ code|lower }}">{{ title }}</span>{% endmacro %}
 {% if account and not account.must_change %}
 <aside class="sidebar">
-<a class="brand" href="/"><i class="brand-mark" aria-hidden="true"></i><span><strong>CloudPilot</strong><small>产品服务台</small></span></a>
+<a class="brand" href="/"><span class="brand-mark">{{ glyph('chat') }}</span><span><strong>CloudPilot</strong><small>产品问答与反馈</small></span></a>
 <nav aria-label="主导航">
 {% if account.role == 'employee' %}
 {{ nav_link('/knowledge', '产品提问', 'chat', view == 'ask') }}
@@ -36,7 +56,8 @@
 {% else %}
 {{ nav_link('/admin/operations', '运营与审计', 'grid', view == 'operations') }}
 {{ nav_link('/tickets', '全部工单', 'ticket', view == 'ticket' or (view == 'tickets' and queue != 'handoff')) }}
-{{ nav_link('/tickets?queue=handoff', '派单与交接', 'stack', view == 'tickets' and queue == 'handoff') }}
+{{ nav_link('/tickets?queue=handoff', '派单与交接', 'swap', view == 'tickets' and queue == 'handoff') }}
+<span class="nav-divider" aria-hidden="true"></span>
 {{ nav_link('/availability', '时段审批', 'calendar', view == 'availability') }}
 {{ nav_link('/admin/accounts', '账号与部门', 'account', view == 'accounts') }}
 {{ nav_link('/knowledge', '知识发布', 'book', view == 'knowledge') }}
@@ -46,9 +67,9 @@
 <details class="account-menu"><summary aria-label="账户操作">···</summary><div class="account-popover"><a href="/password">修改密码</a><form action="/logout" method="post">{{ token() }}<button class="quiet">退出登录</button></form></div></details></div>
 </aside>
 {% endif %}
-<main class="{{ 'wide' if account and not account.must_change else 'center' }}">
+<main class="{{ 'wide' if account and not account.must_change else 'center' }} {{ 'operations-view' if view == 'operations' else '' }}">
 {% if view == 'login' %}
-<section class="card login"><div class="brand"><i class="brand-mark" aria-hidden="true"></i><span><strong>CloudPilot</strong></span></div><h1>登录产品服务台</h1>
+<section class="card login"><div class="brand"><span class="brand-mark">{{ glyph('chat') }}</span><span><strong>CloudPilot</strong></span></div><h1>智能问答与问题反馈</h1>
 <form method="post"><input type="hidden" name="csrf" value="{{ login_csrf }}">
 <label>账号<input name="username" required maxlength="64" autocomplete="username"></label>
 <label>密码<input name="password" type="password" required maxlength="128" autocomplete="current-password"></label>
@@ -67,7 +88,7 @@
 {% elif view == 'temporary' %}
 <section class="card"><h1>已生成临时密码</h1><p>账号 <strong>{{ username }}</strong></p><p><code>{{ temporary }}</code></p><p>请通过企业约定的私密渠道交付。账号首次登录时须修改密码。</p><a href="/admin/accounts">返回账号管理</a></section>
 {% elif view == 'ask' %}
-<header class="ask-header"><h1>产品提问</h1><a class="secondary-link" href="/questions"><i class="nav-icon icon-list" aria-hidden="true"></i>我的问题</a></header>
+<header class="ask-header"><h1>产品提问</h1><a class="secondary-link" href="/questions">{{ glyph('list') }}我的问题</a></header>
 <section class="ask-banner" aria-labelledby="ask-banner-title">
 <div><h2 id="ask-banner-title">今天遇到了什么问题？</h2><p>选择产品并描述问题，获取有手册依据的操作指引。</p></div>
 <div class="banner-art" aria-hidden="true"><span class="orbit orbit-a"></span><span class="orbit orbit-b"></span><span class="orbit orbit-c"></span><span class="art-card art-card-back"></span><span class="art-card art-card-front"><i></i><i></i><i></i></span><span class="art-point"></span></div>
@@ -224,19 +245,51 @@
 <label>标准问题<input name="question" required maxlength="200"></label>
 <label>常见问法（用顿号分隔）<input name="aliases" maxlength="400"></label><label>适用端<input name="audience" maxlength="40" placeholder="如学生端"></label>
 <label>公开摘录<textarea name="excerpt" required maxlength="4000" rows="4"></textarea></label><label>HTTPS 来源<input name="source" type="url" required maxlength="500"></label>{{ button('draft','保存草稿','primary') }}</form></section>{% endif %}
-<section class="card"><h2>{{ '知识条目' if account.role == 'admin' else '已发布问题' }}</h2>
-{% for article in articles %}<article class="message"><strong>{{ article.question }}</strong>
-{% if account.role == 'admin' %}<p>{{ article.excerpt }}</p><small>{{ {'DRAFT':'草稿','PUBLISHED':'已发布','WITHDRAWN':'已下架'}[article.status] }} · {{ article.author }}</small>{% endif %}
+<section class="card knowledge-list"><h2>{{ '知识条目' if account.role == 'admin' else '已发布问题' }}</h2>
+{% for article in articles %}<article class="message"><div class="message-meta"><strong>{{ article.question }}</strong>
+{% if account.role == 'admin' %}{{ status_chip(article.status, {'DRAFT':'草稿','PUBLISHED':'已发布','WITHDRAWN':'已下架'}[article.status]) }}{% endif %}</div>
+{% if account.role == 'admin' %}<small>{{ products.get(article.product_id, '通用') }} · {{ article.author }}</small><details><summary>查看摘录</summary><p>{{ article.excerpt }}</p></details>{% endif %}
 <form method="post" class="actions">{{ token() }}<input type="hidden" name="id" value="{{ article.id }}"><input type="hidden" name="question" value="{{ article.question }}">
 {% if article.status == 'PUBLISHED' and not article.product_id %}{{ button('ask','查看回答') }}{% endif %}
 {% if account.role == 'admin' and article.status != 'WITHDRAWN' %}{{ button('PUBLISHED' if article.status == 'DRAFT' else 'WITHDRAWN','审批并发布' if article.status == 'DRAFT' else '下架') }}{% endif %}</form>
 </article>{% else %}<p>暂无知识条目。</p>{% endfor %}</section>
 {% elif view == 'operations' %}
-<header><h1>运营与审计</h1></header><div class="stats">
-{% for label, total in counts.items() %}<a class="card stat" href="/tickets?queue={{ links[loop.index0] }}"><span>{{ label }}</span><strong>{{ total }}</strong></a>{% endfor %}</div>
-<section class="card table-wrap"><h2>最近操作</h2><table><thead><tr><th>时间</th><th>账号</th><th>动作</th><th>对象</th></tr></thead><tbody>
-{% for event in audit %}<tr><td>{{ event.created_at|local }}</td><td>{{ event.actor }}</td><td>{{ event.event }}</td><td>{% if event.subject.startswith('TKT-') %}<a href="/tickets/{{ event.subject }}">{{ event.subject }}</a>{% else %}{{ event.subject }}{% endif %}</td></tr>
-{% else %}<tr><td colspan="4">暂无操作记录。</td></tr>{% endfor %}
-</tbody></table></section>
+<header class="operations-header"><div><h1>运营与审计</h1><p class="muted">查看工单积压、处理进度和操作记录。</p></div><a class="secondary-link" href="/tickets">{{ glyph('ticket') }}查看全部工单</a></header>
+<section class="stats" aria-label="待处理指标">
+{% for label, total, queue_id, symbol in metrics %}
+<a class="card stat stat-{{ queue_id }}" href="/tickets?queue={{ queue_id }}">
+<span class="stat-top"><span class="metric-icon">{{ glyph(symbol) }}</span>{{ glyph('arrow-up') }}</span>
+<strong>{{ total }}</strong><span class="stat-label">{{ label }}</span></a>
+{% endfor %}
+</section>
+<div class="operations-grid">
+<section class="card audit-card">
+<div class="panel-heading"><div><h2>最近操作</h2><p class="muted">最近 {{ audit_total }} 条审计记录</p></div></div>
+<div class="audit-scroll"><table><thead><tr><th scope="col">操作人</th><th scope="col">动作</th><th scope="col">对象</th><th scope="col">时间</th></tr></thead><tbody>
+{% for event in audit %}<tr>
+<td><span class="audit-person"><span class="audit-avatar" aria-hidden="true">{{ event.actor[0]|upper }}</span><span>{{ event.actor }}</span></span></td>
+<td><span class="audit-action" title="{{ event.event }}">{{ audit_labels.get(event.event, event_names.get(event.event, event.event)) }}</span></td>
+<td>{% if event.subject.startswith('TKT-') %}<a class="audit-ticket" href="/tickets/{{ event.subject }}">{{ event.subject }}</a>{% elif event.subject == 'session' %}<span class="muted">登录会话</span>{% else %}{{ event.subject }}{% endif %}</td>
+<td class="audit-date">{{ event.created_at|local }}</td>
+</tr>
+{% else %}<tr><td colspan="4" class="empty-row">暂无操作记录。</td></tr>{% endfor %}
+</tbody></table></div>
+{% if audit_pages > 1 %}<div class="audit-footer"><span>第 {{ audit_page }} / {{ audit_pages }} 页</span><div class="pager">
+{% if audit_page > 1 %}<a href="?audit_page={{ audit_page - 1 }}">上一页</a>{% endif %}
+{% if audit_page < audit_pages %}<a href="?audit_page={{ audit_page + 1 }}">下一页 {{ glyph('chevron') }}</a>{% endif %}
+</div></div>{% endif %}
+</section>
+<section class="card stages-card">
+<div class="panel-heading"><div><h2>工单状态</h2><p class="muted">全部工单</p></div><strong class="stage-total">{{ ticket_total }}</strong></div>
+<div class="stage-list">
+{% for state, label, total in stages %}
+<a class="stage-item stage-{{ state|lower }}" href="/tickets?status={{ state }}">
+<span class="stage-summary"><span><i aria-hidden="true"></i>{{ label }}</span><strong>{{ total }}</strong></span>
+<meter min="0" max="{{ ticket_total or 1 }}" value="{{ total }}" aria-label="{{ label }}"></meter>
+</a>
+{% endfor %}
+</div>
+</section>
+</div>
 {% endif %}
 </main></body></html>

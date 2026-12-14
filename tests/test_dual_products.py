@@ -124,3 +124,34 @@ def test_expanded_manuals_and_version_upgrade(pilot):
             assert answer and answer["citations"][0]["source"].endswith(f" · {chapter}"), (query, answer)
         assert portal_knowledge.retrieve_product_answer(db, "graph", "怎么办理请假？") is None
         assert portal_knowledge.retrieve_product_answer(db, "graph", "火星如何购买传送门？") is None
+
+
+def test_portal_sends_manual_context_and_has_offline_fallback(pilot, monkeypatch):
+    import httpx
+    from app.config import Settings
+
+    factory, _ = pilot
+    monkeypatch.setenv("PORTAL_KIMI_DAILY_CALLS", "1")
+    monkeypatch.setattr(portal_knowledge, "get_settings", lambda: Settings(
+        kimi_api_key="test", kimi_base_url="https://api.moonshot.cn/v1",
+    ))
+    payloads = []
+
+    def fake_post(url, **kwargs):
+        payloads.append(kwargs["json"])
+        return httpx.Response(200, request=httpx.Request("POST", url),
+                              json={"choices": [{"message": {"content": "请查看服务记录"}}]})
+
+    monkeypatch.setattr(httpx, "post", fake_post)
+    with factory() as db:
+        seed_manuals(db, "manager")
+        db.commit()
+        question = "我提交的请假申请到哪儿看处理进度？ PRIVATE-LOCAL-ANSWER"
+        first = portal_knowledge.retrieve_product_answer(db, "xueban", question)
+        again = portal_knowledge.retrieve_product_answer(db, "xueban", question)
+    assert first["provider"] == "Kimi" and again["provider"] == "公开知识库"
+    assert first["citations"] == again["citations"]
+    assert len(payloads) == 1
+    assert "虚拟手册" in payloads[0]["messages"][0]["content"]
+    assert "校园事务助手" in str(payloads)
+    assert "职业成长导航" not in str(payloads) and "PRIVATE-LOCAL-ANSWER" not in str(payloads)

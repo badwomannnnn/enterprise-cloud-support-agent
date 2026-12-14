@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, event, func, select
 from sqlalchemy.orm import sessionmaker
 
-import app.main as main
+import app.legacy_api as main
 import app.intake_reports as reports
 from app.database import get_db
 from app.intake_store import seed_intake_catalog

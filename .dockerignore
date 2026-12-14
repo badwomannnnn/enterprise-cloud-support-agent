@@ -5,3 +5,8 @@
 node_modules
 tmp
 data/*.db
+*.db-*
+*.sqlite*
+*.dump
+.env.*
+!.env.example

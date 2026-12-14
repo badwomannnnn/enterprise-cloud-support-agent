@@ -8,7 +8,7 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 from streamlit.testing.v1 import AppTest
 
-from app import main
+from app import legacy_api as main
 from app.database import get_db
 from app.intake_store import seed_intake_catalog
 from app.models import Base

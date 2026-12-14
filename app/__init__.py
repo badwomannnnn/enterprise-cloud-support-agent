@@ -1,2 +1,3 @@
-"""企业云产品智能支持与工单协同 Agent。"""
+"""CloudPilot 双产品智能问答与问题反馈系统。"""
 
+PORTAL_TITLE = "CloudPilot 双产品智能问答与问题反馈系统"

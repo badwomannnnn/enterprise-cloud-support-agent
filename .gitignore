@@ -12,3 +12,8 @@ tmp/
 .chart-data-*/
 node_modules/
 docs/rendered/
+*.db-*
+*.sqlite*
+*.dump
+.env.*
+!.env.example
